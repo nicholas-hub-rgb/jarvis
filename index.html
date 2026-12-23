@@ -80,6 +80,7 @@
 <div id="app">
   <header>
     <h1>J.A.R.V.I.S</h1>
+    <label id="cam" style="border:1px solid #34e7ff55;color:#34e7ff;border-radius:4px;padding:13px 14px;font-size:12px;letter-spacing:2px">CAMERA<input id="photo" type="file" accept="image/*" capture="environment" hidden></label>
     <button id="gear">SETTINGS</button>
   </header>
   <div id="log"></div>
@@ -237,14 +238,14 @@ async function speak(text) {
 async function askGemini(userText) {
   if (!cfg.key) throw new Error('No API key. Open Settings and paste your Gemini key.');
   history.push({ role: 'user', parts: [{ text: userText }] });
-  history = history.slice(-20);
+  history = history.slice(-41);
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + cfg.model + ':generateContent';
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: cfg.persona }] },
-      contents: history
+      systemInstruction: { parts: [{ text: cfg.persona + context() }] },
+      contents: photoData ? history.slice(0, -1).concat({ role: 'user', parts: [{ text: userText }, { inline_data: { mime_type: 'image/jpeg', data: photoData } }] }) : history
     })
   });
   const data = await res.json();
@@ -266,13 +267,83 @@ async function handle(text) {
   setState('thinking');
   try {
     const reply = await askGemini(text);
-    addMsg('model', reply);
-    await speak(reply);
+    const spoken = showActions(reply);
+    await speak(spoken);
   } catch (e) {
     addMsg('model', 'Error: ' + e.message);
   }
+  photoData = null;
   setState('idle');
+  again();
 }
+
+// ---------- Extras ----------
+let handsFree = false;
+let photoData = null;
+let memory = JSON.parse(localStorage.getItem('j_mem') || '[]');
+
+function again() {
+  if (handsFree) setTimeout(() => { if (handsFree && state === 'idle') startListening(); }, 500);
+}
+
+function context() {
+  const now = new Date();
+  return '\nCurrent date and time: ' + now.toString() +
+    '. Time zone (region): ' + Intl.DateTimeFormat().resolvedOptions().timeZone +
+    '.\nThings the user asked you to remember: ' + (memory.join('; ') || 'none') +
+    '.\nIf asked to send a text, end your reply with [[SMS|phone number or empty|message]].' +
+    ' If asked to add a calendar event, end with [[CAL|title|YYYYMMDDTHHMMSS start|YYYYMMDDTHHMMSS end]].' +
+    ' Say the draft is ready to tap. Never claim it was sent or saved.';
+}
+
+function addLink(label, url) {
+  const a = document.createElement('a');
+  a.className = 'msg ai';
+  a.style.cssText = 'display:block;color:#34e7ff';
+  a.textContent = label;
+  a.href = url;
+  a.target = '_blank';
+  $('log').appendChild(a);
+  $('log').scrollTop = $('log').scrollHeight;
+}
+
+function showActions(reply) {
+  const tags = [];
+  const clean = reply.replace(/\[\[(SMS|CAL)\|([^\]]*)\]\]/g, (m, type, body) => { tags.push([type, body.split('|')]); return ''; }).trim();
+  addMsg('model', clean);
+  tags.forEach(([type, p]) => {
+    if (type === 'SMS') addLink('Tap to open text message', 'sms:' + p[0].replace(/[^0-9+]/g, '') + '&body=' + encodeURIComponent(p.slice(1).join('|')));
+    else addLink('Tap to add to Google Calendar: ' + p[0], 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(p[0]) + '&dates=' + p[1] + '/' + p[2]);
+  });
+  return clean;
+}
+
+$('photo').onchange = e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  unlockAudio();
+  const img = new Image();
+  img.onload = () => {
+    const s = Math.min(1, 1024 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = img.width * s;
+    c.height = img.height * s;
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    photoData = c.toDataURL('image/jpeg', 0.8).split(',')[1];
+    URL.revokeObjectURL(img.src);
+    handle($('txt').value || 'What is in this photo? Help me with it.');
+    $('txt').value = '';
+  };
+  img.src = URL.createObjectURL(file);
+};
+
+// Keeps the screen awake while Jarvis is open.
+function stayAwake() {
+  if (navigator.wakeLock && document.visibilityState === 'visible') navigator.wakeLock.request('screen').catch(() => {});
+}
+document.addEventListener('visibilitychange', stayAwake);
+stayAwake();
 
 // ---------- Listening ----------
 function startListening() {
@@ -283,10 +354,18 @@ function startListening() {
   recog.interimResults = false;
   recog.maxAlternatives = 1;
   let got = '';
-  recog.onresult = e => { got = e.results[0][0].transcript; };
+  recog.onresult = e => {
+    got = e.results[0][0].transcript;
+    if (/stop listening/i.test(got)) { handsFree = false; got = ''; }
+    const r = got.match(/^remember (that )?(.+)/i);
+    if (r) { memory.push(r[2]); memory = memory.slice(-100); localStorage.setItem('j_mem', JSON.stringify(memory)); }
+  };
   recog.onerror = e => {
     if (e.error === 'not-allowed') addMsg('model', 'Microphone or Speech Recognition is blocked. Allow it in Settings, Privacy & Security.');
+    if (e.error === 'not-allowed') handsFree = false;
+    if (state !== 'listening') return;
     setState('idle');
+    again();
   };
   recog.onend = () => { if (state === 'listening') handle(got); };
   setState('listening');
@@ -295,9 +374,9 @@ function startListening() {
 
 $('orb').onclick = () => {
   unlockAudio();
-  if (state === 'speaking') { stopSpeaking(); setState('idle'); return; }
-  if (state === 'listening') { recog && recog.stop(); return; }
-  if (state === 'idle') startListening();
+  if (state === 'speaking') { handsFree = false; stopSpeaking(); setState('idle'); return; }
+  if (state === 'listening') { handsFree = false; recog && recog.stop(); return; }
+  if (state === 'idle') { handsFree = true; startListening(); }
 };
 
 $('typed').onsubmit = e => {
@@ -305,6 +384,7 @@ $('typed').onsubmit = e => {
   unlockAudio();
   const t = $('txt').value;
   $('txt').value = '';
+  if (state === 'listening') { handsFree = false; setState('idle'); recog.abort(); }
   if (state === 'idle') handle(t);
 };
 
