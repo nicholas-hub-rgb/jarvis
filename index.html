@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -9,1489 +8,550 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#00050d">
 <title>Jarvis</title>
-
 <style>
-:root {
-  --c:#34e7ff;
-  --c2:#0a8fa8;
-  --bg:#00050d;
-}
-
-* {
-  box-sizing:border-box;
-  -webkit-tap-highlight-color:transparent;
-}
-
-html,body {
-  margin:0;
-  height:100%;
-  background:var(--bg);
-  color:#bff4ff;
-  font-family:-apple-system,system-ui,sans-serif;
-  overflow:hidden;
-}
-
-#grid {
-  position:fixed;
-  inset:0;
-  z-index:0;
-  pointer-events:none;
-  background:
-    radial-gradient(circle at 50% 62%,#06303e 0%,#00101a 45%,#00050d 80%),
-    repeating-linear-gradient(0deg,transparent 0 39px,#34e7ff10 39px 40px),
-    repeating-linear-gradient(90deg,transparent 0 39px,#34e7ff10 39px 40px);
-}
-
-#scan {
-  position:fixed;
-  left:0;
-  right:0;
-  height:120px;
-  z-index:0;
-  pointer-events:none;
-  background:linear-gradient(180deg,transparent,#34e7ff12,transparent);
-  animation:scan 7s linear infinite;
-}
-
-@keyframes scan {
-  from {top:-120px}
-  to {top:100%}
-}
-
-#app {
-  position:relative;
-  z-index:1;
-  display:flex;
-  flex-direction:column;
-  height:100%;
-  padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
-}
-
-header {
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  padding:12px 0;
-  gap:8px;
-}
-
-header h1 {
-  font-size:15px;
-  letter-spacing:6px;
-  margin:0;
-  color:var(--c);
-  font-weight:500;
-  text-shadow:0 0 12px var(--c);
-}
-
-#gear,#cam {
-  background:#00101a99;
-  border:1px solid #34e7ff55;
-  color:var(--c);
-  border-radius:4px;
-  padding:8px 12px;
-  min-height:44px;
-  font:inherit;
-  letter-spacing:2px;
-  font-size:11px;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-}
-
-#log {
-  flex:1;
-  overflow-y:auto;
-  padding:6px 0;
-  -webkit-overflow-scrolling:touch;
-}
-
-.msg {
-  margin:10px 0;
-  padding:11px 14px;
-  line-height:1.45;
-  font-size:15px;
-  white-space:pre-wrap;
-  overflow-wrap:anywhere;
-  max-width:90%;
-  border-left:2px solid var(--c);
-  background:#00162299;
-}
-
-.you {
-  margin-left:auto;
-  border-left:0;
-  border-right:2px solid #7fb8c4;
-  background:#0a1c2599;
-  color:#9fd0db;
-}
-
-#stage {
-  display:flex;
-  flex-direction:column;
-  align-items:center;
-  padding:6px 0 18px;
-}
-
-#reactor {
-  position:relative;
-  width:190px;
-  height:190px;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-}
-
-.ring {
-  position:absolute;
-  border-radius:50%;
-  border:1px solid #34e7ff66;
-}
-
-.r1 {
-  inset:0;
-  border-style:dashed;
-  animation:spin 22s linear infinite;
-}
-
-.r2 {
-  inset:16px;
-  border:2px solid #34e7ff33;
-  border-top-color:var(--c);
-  border-bottom-color:var(--c);
-  animation:spin 6s linear infinite reverse;
-}
-
-.r3 {
-  inset:36px;
-  border:1px solid #34e7ff88;
-  border-left-color:transparent;
-  animation:spin 3.5s linear infinite;
-}
-
-@keyframes spin {
-  to {transform:rotate(360deg)}
-}
-
-#orb {
-  position:relative;
-  width:92px;
-  height:92px;
-  border-radius:50%;
-  border:0;
-  color:#001018;
-  font:inherit;
-  font-weight:700;
-  letter-spacing:3px;
-  font-size:13px;
-  cursor:pointer;
-  background:radial-gradient(circle at 50% 40%,#e8fdff,var(--c) 50%,var(--c2));
-  box-shadow:0 0 28px #34e7ffaa,0 0 70px #34e7ff55,inset 0 0 18px #ffffff88;
-}
-
-#reactor.listening .ring {
-  border-color:#ff5a7a88;
-}
-
-#reactor.listening .r2 {
-  border-top-color:#ff5a7a;
-  border-bottom-color:#ff5a7a;
-  animation-duration:2s;
-}
-
-#reactor.listening #orb {
-  background:radial-gradient(circle at 50% 40%,#fff,#ff5a7a 50%,#8a1030);
-  box-shadow:0 0 30px #ff5a7acc,0 0 80px #ff5a7a66;
-  animation:pulse 1s infinite;
-}
-
-#reactor.thinking .r2 {
-  animation-duration:1s;
-}
-
-#reactor.thinking #orb {
-  opacity:.75;
-  animation:pulse .7s infinite;
-}
-
-#reactor.speaking #orb {
-  animation:pulse .9s infinite;
-}
-
-#reactor.speaking .r3 {
-  animation-duration:1.2s;
-}
-
-@keyframes pulse {
-  0%,100% {transform:scale(1)}
-  50% {transform:scale(1.1)}
-}
-
-#status {
-  margin-top:6px;
-  font-size:11px;
-  letter-spacing:3px;
-  color:#5fb6c9;
-  min-height:16px;
-  text-transform:uppercase;
-}
-
-#typed {
-  display:flex;
-  gap:8px;
-  margin-top:12px;
-  width:100%;
-}
-
-#typed input {
-  flex:1;
-  min-width:0;
-  min-height:44px;
-  border-radius:4px;
-  border:1px solid #34e7ff44;
-  background:#00101acc;
-  color:#bff4ff;
-  padding:0 12px;
-  font-size:16px;
-}
-
-#typed button {
-  min-height:44px;
-  border-radius:4px;
-  border:1px solid var(--c);
-  background:#34e7ff22;
-  color:var(--c);
-  padding:0 16px;
-  font-weight:600;
-  letter-spacing:2px;
-  font-size:12px;
-}
-
-#settings {
-  position:fixed;
-  inset:0;
-  z-index:5;
-  background:#00050df5;
-  display:none;
-  padding:calc(env(safe-area-inset-top) + 20px) 20px 20px;
-  overflow-y:auto;
-  -webkit-overflow-scrolling:touch;
-}
-
-#settings.open {
-  display:block;
-}
-
-#settings h2 {
-  color:var(--c);
-  letter-spacing:5px;
-  font-weight:500;
-  font-size:16px;
-  margin-top:25px;
-}
-
-#settings label {
-  display:block;
-  margin:16px 0 6px;
-  font-size:11px;
-  letter-spacing:2px;
-  color:#5fb6c9;
-  text-transform:uppercase;
-}
-
-#settings input,
-#settings select,
-#settings textarea {
-  width:100%;
-  min-height:44px;
-  border-radius:4px;
-  border:1px solid #34e7ff44;
-  background:#00101a;
-  color:#bff4ff;
-  padding:10px 12px;
-  font-size:16px;
-  font-family:inherit;
-}
-
-#settings textarea {
-  min-height:90px;
-}
-
-#settings hr {
-  border:0;
-  border-top:1px solid #34e7ff33;
-  margin:25px 0;
-}
-
-.row {
-  display:flex;
-  gap:10px;
-  margin-top:20px;
-}
-
-.row button {
-  flex:1;
-  min-height:46px;
-  border-radius:4px;
-  border:1px solid #34e7ff66;
-  background:#34e7ff1a;
-  color:var(--c);
-  font-weight:600;
-  font-size:12px;
-}
-
-small {
-  color:#5fb6c9;
-  display:block;
-  margin-top:6px;
-  line-height:1.5;
-}
-
-.hidden {
-  display:none!important;
-}
+  :root { --c:#34e7ff; --c2:#0a8fa8; --bg:#00050d; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--bg); color:#bff4ff;
+    font-family:-apple-system,system-ui,sans-serif; overflow:hidden; }
+  #grid { position:fixed; inset:0; z-index:0; pointer-events:none;
+    background:
+      radial-gradient(circle at 50% 62%, #06303e 0%, #00101a 45%, #00050d 80%),
+      repeating-linear-gradient(0deg, transparent 0 39px, #34e7ff10 39px 40px),
+      repeating-linear-gradient(90deg, transparent 0 39px, #34e7ff10 39px 40px); }
+  #scan { position:fixed; left:0; right:0; height:120px; z-index:0; pointer-events:none;
+    background:linear-gradient(180deg, transparent, #34e7ff12, transparent);
+    animation:scan 7s linear infinite; }
+  @keyframes scan { from{top:-120px} to{top:100%} }
+  #app { position:relative; z-index:1; display:flex; flex-direction:column; height:100%;
+    padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom); }
+  header { display:flex; justify-content:space-between; align-items:center; padding:12px 0; }
+  header h1 { font-size:15px; letter-spacing:9px; margin:0; color:var(--c); font-weight:500;
+    text-shadow:0 0 12px var(--c); }
+  #gear { background:#00101a99; border:1px solid #34e7ff55; color:var(--c);
+    border-radius:4px; padding:8px 14px; min-height:44px; font:inherit; letter-spacing:2px; font-size:12px; }
+  #log { flex:1; overflow-y:auto; padding:6px 0; -webkit-overflow-scrolling:touch;
+    mask-image:linear-gradient(180deg, transparent, #000 8%); -webkit-mask-image:linear-gradient(180deg, transparent, #000 8%); }
+  .msg { margin:10px 0; padding:11px 14px; line-height:1.45; font-size:15px; white-space:pre-wrap;
+    max-width:90%; border-left:2px solid var(--c); background:#00162299; }
+  .you { margin-left:auto; border-left:0; border-right:2px solid #7fb8c4; background:#0a1c2599; color:#9fd0db; }
+  #stage { display:flex; flex-direction:column; align-items:center; padding:6px 0 18px; }
+  #reactor { position:relative; width:190px; height:190px; display:flex; align-items:center; justify-content:center; }
+  .ring { position:absolute; border-radius:50%; border:1px solid #34e7ff66; }
+  .r1 { inset:0; border-style:dashed; animation:spin 22s linear infinite; }
+  .r2 { inset:16px; border:2px solid #34e7ff33; border-top-color:var(--c); border-bottom-color:var(--c); animation:spin 6s linear infinite reverse; }
+  .r3 { inset:36px; border:1px solid #34e7ff88; border-left-color:transparent; animation:spin 3.5s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  #orb { position:relative; width:92px; height:92px; border-radius:50%; border:0; color:#001018;
+    font:inherit; font-weight:700; letter-spacing:3px; font-size:13px; cursor:pointer;
+    background:radial-gradient(circle at 50% 40%, #e8fdff, var(--c) 50%, var(--c2));
+    box-shadow:0 0 28px #34e7ffaa, 0 0 70px #34e7ff55, inset 0 0 18px #ffffff88; }
+  #reactor.listening .ring { border-color:#ff5a7a88; }
+  #reactor.listening .r2 { border-top-color:#ff5a7a; border-bottom-color:#ff5a7a; animation-duration:2s; }
+  #reactor.listening #orb { background:radial-gradient(circle at 50% 40%, #fff, #ff5a7a 50%, #8a1030);
+    box-shadow:0 0 30px #ff5a7acc, 0 0 80px #ff5a7a66; animation:pulse 1s infinite; }
+  #reactor.thinking .r2 { animation-duration:1s; }
+  #reactor.thinking #orb { opacity:.75; animation:pulse 0.7s infinite; }
+  #reactor.speaking #orb { animation:pulse 0.9s infinite; }
+  #reactor.speaking .r3 { animation-duration:1.2s; }
+  @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.1)} }
+  #status { margin-top:6px; font-size:11px; letter-spacing:3px; color:#5fb6c9; min-height:16px; text-transform:uppercase; }
+  #typed { display:flex; gap:8px; margin-top:12px; width:100%; }
+  #typed input { flex:1; min-height:44px; border-radius:4px; border:1px solid #34e7ff44;
+    background:#00101acc; color:#bff4ff; padding:0 12px; font-size:16px; }
+  #typed button { min-height:44px; border-radius:4px; border:1px solid var(--c); background:#34e7ff22;
+    color:var(--c); padding:0 16px; font-weight:600; letter-spacing:2px; font-size:12px; }
+  #settings { position:fixed; inset:0; z-index:5; background:#00050df5; display:none;
+    padding:calc(env(safe-area-inset-top) + 20px) 20px 20px; overflow-y:auto; }
+  #settings.open { display:block; }
+  #settings h2 { color:var(--c); letter-spacing:5px; font-weight:500; font-size:16px; }
+  #settings label { display:block; margin:16px 0 6px; font-size:11px; letter-spacing:2px; color:#5fb6c9; text-transform:uppercase; }
+  #settings input,#settings select,#settings textarea { width:100%; min-height:44px;
+    border-radius:4px; border:1px solid #34e7ff44; background:#00101a; color:#bff4ff;
+    padding:10px 12px; font-size:16px; font-family:inherit; }
+  #settings textarea { min-height:90px; }
+  .row { display:flex; gap:10px; margin-top:20px; }
+  .row button { flex:1; min-height:46px; border-radius:4px; border:1px solid #34e7ff66;
+    background:#34e7ff1a; color:var(--c); font-weight:600; font-size:13px; }
+  small { color:#5fb6c9; display:block; margin-top:6px; line-height:1.4; }
+  header h1 { letter-spacing:2px; }
+  .ring, #orb { border:0 !important; border-radius:0; clip-path:polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%); }
+  .r1 { background:linear-gradient(135deg,#34e7ff,#0b3d48 45%,#ffb347); }
+  .r2 { inset:7px; background:#00101a; }
+  .r3 { inset:34px; background:linear-gradient(45deg,#ffb34799,#34e7ff22,#34e7ff99); }
+  #orb { width:100px; height:112px; }
 </style>
 </head>
-
 <body>
-
-<div id="grid"></div>
-<div id="scan"></div>
-
+<div id="grid"></div><div id="scan"></div>
 <div id="app">
-
-<header>
-  <h1>J.A.R.V.I.S</h1>
-
-  <label id="cam">
-    CAMERA
-    <input id="photo" type="file" accept="image/*" capture="environment" hidden>
-  </label>
-
-  <button id="gear">SETTINGS</button>
-</header>
-
-<div id="log"></div>
-
-<div id="stage">
-  <div id="reactor">
-    <div class="ring r1"></div>
-    <div class="ring r2"></div>
-    <div class="ring r3"></div>
-    <button id="orb">TALK</button>
+  <header>
+    <h1>J.A.R.V.I.S</h1>
+    <label id="cam" style="border:1px solid #34e7ff55;color:#34e7ff;border-radius:4px;padding:13px 14px;font-size:12px;letter-spacing:2px">CAMERA<input id="photo" type="file" accept="image/*" capture="environment" hidden></label>
+    <label style="border:1px solid #34e7ff55;color:#34e7ff;border-radius:4px;padding:13px 10px;font-size:12px">EDIT<input id="editpick" type="file" accept="image/*" hidden></label>
+    <button id="gear">SETTINGS</button>
+  </header>
+  <div id="log"></div>
+  <div id="stage">
+    <div id="reactor">
+      <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div>
+      <button id="orb">TALK</button>
+    </div>
+    <div id="status">Standing by</div>
+    <form id="typed">
+      <input id="txt" placeholder="Or type here" autocomplete="off">
+      <button>SEND</button>
+    </form>
   </div>
-
-  <div id="status">Standing by</div>
-
-  <form id="typed">
-    <input id="txt" placeholder="Or type here" autocomplete="off">
-    <button>SEND</button>
-  </form>
 </div>
-
-</div>
-
-<!-- SETTINGS -->
 
 <div id="settings">
-
-<h2>GENERAL SETTINGS</h2>
-
-<label>Gemini API Key</label>
-<input id="key" type="password" placeholder="Paste Gemini API key" autocomplete="off">
-
-<label>Gemini Model</label>
-<select id="model">
-  <option value="gemini-3.5-flash-lite">Gemini Flash Lite</option>
-  <option value="gemini-3.8-flash">Gemini Flash</option>
-</select>
-
-<hr>
-
-<h2>VOICE ENGINE</h2>
-
-<label>Voice Provider</label>
-<select id="provider">
-  <option value="elevenlabs">ElevenLabs</option>
-  <option value="cartesia">Cartesia</option>
-  <option value="iphone">iPhone Built-in Voice</option>
-</select>
-
-<div id="elevenSettings">
-
-  <label>ElevenLabs API Key</label>
-  <input id="xkey" type="password" placeholder="Paste ElevenLabs API key" autocomplete="off">
-
-  <label>ElevenLabs Voice ID</label>
-  <input id="xvoice" placeholder="Paste ElevenLabs Voice ID" autocomplete="off">
-
-  <small>
-    Enter your ElevenLabs credentials to use its voice engine.
-  </small>
-
-</div>
-
-<div id="cartesiaSettings">
-
-  <label>Cartesia API Key</label>
-  <input id="ckey" type="password" placeholder="Paste Cartesia API key" autocomplete="off">
-
-  <label>Cartesia Voice ID</label>
-  <input id="cvoice" placeholder="Paste Cartesia Voice ID" autocomplete="off">
-
-  <label>Cartesia Model</label>
-  <select id="cmodel">
-    <option value="sonic-3.6">Sonic 3.6</option>
+  <h2>SETTINGS</h2>
+  <label>Gemini API key</label>
+  <input id="key" type="password" placeholder="Paste Gemini key" autocomplete="off">
+  <label>Model</label>
+  <select id="model">
+    <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (fast)</option>
+    <option value="gemini-3.8-flash">gemini-3.8-flash (smarter)</option>
   </select>
-
-  <small>
-    Enter your Cartesia credentials and a valid voice ID.
-  </small>
-
-</div>
-
-<div id="iphoneSettings">
-
-  <label>iPhone Voice</label>
+  <label>ElevenLabs API key (optional, for the movie voice)</label>
+  <input id="xkey" type="password" placeholder="Paste ElevenLabs key" autocomplete="off">
+  <label>ElevenLabs voice ID</label>
+  <input id="xvoice" placeholder="Voice ID" autocomplete="off">
+  <small>Find a voice you like in the ElevenLabs Voice Library, add it to My Voices, and copy its voice ID. Leave the key empty to use the free iPhone voice.</small>
+  <label>iPhone voice (used if no ElevenLabs key)</label>
   <select id="voice"></select>
-
-  <small>
-    Uses the voices installed on your iPhone.
-  </small>
-
-</div>
-
-<hr>
-
-<h2>PERSONALITY</h2>
-
-<label>Jarvis Personality</label>
-<textarea id="persona"></textarea>
-
-<small>
-  Customize how Jarvis talks and responds.
-</small>
-
-<div class="row">
-  <button id="save">SAVE</button>
-  <button id="clear">CLEAR CHAT</button>
-  <button id="close">CLOSE</button>
-</div>
-
+  <label>Call me</label>
+  <input id="x_name" placeholder="boss or sir">
+  <label>Voice service</label>
+  <select id="x_provider"><option value="auto">Auto (ElevenLabs if set)</option><option value="iphone">iPhone (free)</option><option value="openai">OpenAI (paid)</option></select>
+  <label>OpenAI API key</label>
+  <input id="x_okey" type="password" autocomplete="off">
+  <label>OpenAI voice</label>
+  <select id="x_ovoice"><option>fable</option><option>onyx</option><option>echo</option><option>ash</option><option>alloy</option></select>
+  <label>Speed</label>
+  <input id="x_rate" type="range" min="0.7" max="1.5" step="0.05">
+  <label>Pitch (iPhone voice)</label>
+  <input id="x_pitch" type="range" min="0.5" max="1.5" step="0.05">
+  <label>Personality</label>
+  <textarea id="persona"></textarea>
+  <div class="row">
+    <button id="save">SAVE</button>
+    <button id="clear">CLEAR CHAT</button>
+    <button id="close">CLOSE</button>
+  </div>
 </div>
 
 <script>
-
-// ========================================
-// ELEMENTS
-// ========================================
-
 const $ = id => document.getElementById(id);
-
-const DEFAULT_PERSONA =
-"You are Jarvis, a calm, witty, British-sounding personal assistant. Reply in one to three short spoken sentences. No markdown, no lists, no emoji. Address the user politely and get straight to the answer.";
-
-
-// ========================================
-// CONFIGURATION
-// ========================================
-
+const DEFAULT_PERSONA = "You are Jarvis, a calm, witty, British-sounding personal assistant. Reply in one to three short spoken sentences. No markdown, no lists, no emoji. Address the user politely and get straight to the answer.";
 const cfg = {
   key: localStorage.getItem('j_key') || '',
-
   model: localStorage.getItem('j_model') || 'gemini-3.5-flash-lite',
-
-  provider: localStorage.getItem('j_provider') || 'elevenlabs',
-
   voice: localStorage.getItem('j_voice') || '',
-
   xkey: localStorage.getItem('j_xkey') || '',
-
   xvoice: localStorage.getItem('j_xvoice') || '',
-
-  ckey: localStorage.getItem('j_ckey') || '',
-
-  cvoice: localStorage.getItem('j_cvoice') || '',
-
-  cmodel: localStorage.getItem('j_cmodel') || 'sonic-3.6',
-
   persona: localStorage.getItem('j_persona') || DEFAULT_PERSONA
 };
-
-let history = [];
-
-try {
-  history = JSON.parse(localStorage.getItem('j_history') || '[]');
-  if (!Array.isArray(history)) history = [];
-} catch {
-  history = [];
-}
-
+let history = JSON.parse(localStorage.getItem('j_history') || '[]');
 let state = 'idle';
 let recog = null;
 let player = null;
-let speechRun = 0;
-let handsFree = false;
-let photoData = null;
-let memory = [];
 
-try {
-  memory = JSON.parse(localStorage.getItem('j_mem') || '[]');
-  if (!Array.isArray(memory)) memory = [];
-} catch {
-  memory = [];
-}
-
-
-// ========================================
-// STATUS
-// ========================================
-
-function setState(s, message) {
+function setState(s, text) {
   state = s;
-
-  $('reactor').className =
-    s === 'idle' ? '' : s;
-
-  $('status').textContent =
-    message || ({
-      idle:'Standing by',
-      listening:'Listening',
-      thinking:'Processing',
-      speaking:'Speaking - tap to stop'
-    }[s] || 'Standing by');
+  $('reactor').className = s === 'idle' ? '' : s;
+  $('status').textContent = text || ({idle:'Standing by', listening:'Listening', thinking:'Processing', speaking:'Speaking - tap to stop'}[s]);
 }
-
-
-// ========================================
-// CHAT
-// ========================================
 
 function addMsg(role, text) {
   const d = document.createElement('div');
-
-  d.className =
-    'msg ' + (role === 'user' ? 'you' : 'ai');
-
+  d.className = 'msg ' + (role === 'user' ? 'you' : 'ai');
   d.textContent = text;
-
   $('log').appendChild(d);
-
   $('log').scrollTop = $('log').scrollHeight;
 }
+history.forEach(m => addMsg(m.role, m.parts[0].text));
 
-history.forEach(m => {
-  const text = m?.parts?.[0]?.text;
-  if (typeof text === 'string') {
-    addMsg(m.role === 'user' ? 'user' : 'model', text);
-  }
-});
-
-function saveHistory() {
-  localStorage.setItem('j_history', JSON.stringify(history));
-}
-
-
-// ========================================
-// VOICE LIST
-// ========================================
-
+// ---------- iPhone voices (fallback) ----------
 function loadVoices() {
-  if (!('speechSynthesis' in window)) return;
-
-  const list = speechSynthesis.getVoices()
-    .filter(v => v.lang && v.lang.startsWith('en'));
-
+  const list = speechSynthesis.getVoices().filter(v => v.lang.startsWith('en'));
   $('voice').innerHTML = '';
-
   list.forEach(v => {
     const o = document.createElement('option');
-
     o.value = v.name;
     o.textContent = v.name + ' (' + v.lang + ')';
-
     $('voice').appendChild(o);
   });
-
   if (!cfg.voice) {
-    const uk = list.find(v => v.lang === 'en-GB') || list[0];
-
+    const uk = list.find(v => v.lang === 'en-GB' && /daniel|arthur|oliver/i.test(v.name)) || list.find(v => v.lang === 'en-GB') || list[0];
     if (uk) cfg.voice = uk.name;
   }
-
   $('voice').value = cfg.voice;
 }
+speechSynthesis.onvoiceschanged = loadVoices;
+loadVoices();
 
-if ('speechSynthesis' in window) {
-  speechSynthesis.onvoiceschanged = loadVoices;
-  loadVoices();
-}
-
-
-// ========================================
-// PROVIDER SETTINGS DISPLAY
-// ========================================
-
-function updateProviderSettings() {
-  const provider = $('provider').value;
-
-  $('elevenSettings').classList.toggle(
-    'hidden',
-    provider !== 'elevenlabs'
-  );
-
-  $('cartesiaSettings').classList.toggle(
-    'hidden',
-    provider !== 'cartesia'
-  );
-
-  $('iphoneSettings').classList.toggle(
-    'hidden',
-    provider !== 'iphone'
-  );
-}
-
-$('provider').onchange = updateProviderSettings;
-
-
-// ========================================
-// AUDIO UNLOCK
-// ========================================
-
+// iOS only allows audio after a tap, so unlock both kinds on the first tap.
 let unlocked = false;
-
 function unlockAudio() {
   if (unlocked) return;
-
   unlocked = true;
-
-  if ('speechSynthesis' in window) {
-    const u = new SpeechSynthesisUtterance(' ');
-    u.volume = 0;
-    speechSynthesis.speak(u);
-  }
-
+  const u = new SpeechSynthesisUtterance(' ');
+  u.volume = 0;
+  speechSynthesis.speak(u);
   player = new Audio();
-
-  player.src =
-    'data:audio/mpeg;base64,//uQxAAAAAAAAAAAAAAAAAAAAAAAWGluZwAAAA8AAAACAAACcQCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgID///////////////////////////////////////////8AAAAATGF2YzU4LjEzAAAAAAAAAAAAAAAAJAAAAAAAAAAAAnGgDgfIAAAAAAAAAAAAAAAAAAAA//sQxAADwAABpAAAACAAADSAAAAETEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV';
-
+  player.src = 'data:audio/mpeg;base64,//uQxAAAAAAAAAAAAAAAAAAAAAAAWGluZwAAAA8AAAACAAACcQCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgID///////////////////////////////////////////8AAAAATGF2YzU4LjEzAAAAAAAAAAAAAAAAJAAAAAAAAAAAAnGgDgfIAAAAAAAAAAAAAAAAAAAA//sQxAADwAABpAAAACAAADSAAAAETEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV';
   player.play().catch(() => {});
 }
 
-
-// ========================================
-// STOP SPEAKING
-// ========================================
-
+// ---------- Speaking ----------
 function stopSpeaking() {
-  speechRun++;
-
-  if ('speechSynthesis' in window) {
-    speechSynthesis.cancel();
-  }
-
-  if (player) {
-    player.pause();
-    player.removeAttribute('src');
-    player.load();
-    player = null;
-  }
-}
-
-
-// ========================================
-// LOCAL IPHONE VOICE
-// ========================================
-
-async function speakLocal(text, run) {
-  if (!('speechSynthesis' in window)) {
-    throw new Error('Speech synthesis is unavailable.');
-  }
-
   speechSynthesis.cancel();
-
-  await new Promise(resolve => setTimeout(resolve, 180));
-
-  if (run !== speechRun) return;
-
-  const voice = speechSynthesis.getVoices()
-    .find(v => v.name === cfg.voice);
-
-  // Split long responses into manageable sentences.
-  const chunks = text.match(/[^.!?]+[.!?]*\s*/g) || [text];
-
-  for (const chunk of chunks) {
-    if (run !== speechRun) return;
-
-    await new Promise(resolve => {
-      const u = new SpeechSynthesisUtterance(chunk.trim());
-
-      if (voice) {
-        u.voice = voice;
-        u.lang = voice.lang;
-      }
-
-      u.rate = 0.95;
-      u.pitch = 1;
-      u.volume = 1;
-
-      let finished = false;
-
-      const done = () => {
-        if (finished) return;
-        finished = true;
-        resolve();
-      };
-
-      u.onend = done;
-      u.onerror = done;
-
-      if (run !== speechRun) {
-        done();
-        return;
-      }
-
-      speechSynthesis.speak(u);
-    });
-  }
+  if (player) { player.pause(); player.onended = null; }
 }
 
-
-// ========================================
-// AUDIO PLAYBACK
-// ========================================
-
-async function playAudioBlob(blob, run) {
-  if (run !== speechRun) return;
-
-  const url = URL.createObjectURL(blob);
-  const audio = new Audio(url);
-
-  player = audio;
-
-  await new Promise((resolve, reject) => {
-    let finished = false;
-
-    function cleanup() {
-      if (finished) return;
-
-      finished = true;
-
-      audio.onended = null;
-      audio.onerror = null;
-
-      URL.revokeObjectURL(url);
-
-      if (player === audio) {
-        player = null;
-      }
-    }
-
-    audio.onended = () => {
-      cleanup();
-      resolve();
-    };
-
-    audio.onerror = () => {
-      cleanup();
-      reject(new Error('Audio playback failed.'));
-    };
-
-    if (run !== speechRun) {
-      cleanup();
-      resolve();
-      return;
-    }
-
-    audio.play().catch(error => {
-      cleanup();
-      reject(error);
-    });
+function speakLocal(text) {
+  return new Promise(resolve => {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    const v = speechSynthesis.getVoices().find(v => v.name === cfg.voice);
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = +extra.rate;
+    u.pitch = +extra.pitch;
+    u.onend = resolve;
+    u.onerror = resolve;
+    speechSynthesis.speak(u);
   });
 }
 
-
-// ========================================
-// ELEVENLABS
-// ========================================
-
-async function speakEleven(text, run) {
-  const res = await fetch(
-    'https://api.elevenlabs.io/v1/text-to-speech/' +
-    encodeURIComponent(cfg.xvoice) +
-    '?output_format=mp3_44100_128',
-    {
-      method:'POST',
-
-      headers:{
-        'xi-api-key':cfg.xkey,
-        'Content-Type':'application/json',
-        'Accept':'audio/mpeg'
-      },
-
-      body:JSON.stringify({
-        text:text,
-        model_id:'eleven_flash_v2_5'
-      })
-    }
-  );
-
+async function speakEleven(text) {
+  const res = await fetch('https://api.elevenlabs.io/v1/text-to-speech/' + encodeURIComponent(cfg.xvoice) + '?output_format=mp3_44100_64', {
+    method: 'POST',
+    headers: { 'xi-api-key': cfg.xkey, 'Content-Type': 'application/json', 'Accept': 'audio/mpeg' },
+    body: JSON.stringify({ text: text, model_id: 'eleven_flash_v2_5' })
+  });
   if (!res.ok) {
-    let message = 'ElevenLabs error ' + res.status;
-
-    try {
-      const data = await res.json();
-      message = data.detail?.message || data.detail || message;
-    } catch {}
-
-    throw new Error(
-      typeof message === 'string'
-        ? message
-        : JSON.stringify(message)
-    );
+    let msg = 'ElevenLabs error ' + res.status;
+    try { const e = await res.json(); msg = (e.detail && (e.detail.message || e.detail)) || msg; } catch (x) {}
+    throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg));
   }
-
   const blob = await res.blob();
-
-  if (run !== speechRun) return;
-
-  await playAudioBlob(blob, run);
+  const url = URL.createObjectURL(blob);
+  await new Promise(resolve => {
+    player.onended = resolve;
+    player.onerror = resolve;
+    player.src = url;
+    player.play().catch(resolve);
+  });
+  URL.revokeObjectURL(url);
 }
 
-
-// ========================================
-// CARTESIA
-// ========================================
-
-async function speakCartesia(text, run) {
-  const res = await fetch(
-    'https://api.cartesia.ai/tts/bytes',
-    {
-      method:'POST',
-
-      headers:{
-        'Authorization':'Bearer ' + cfg.ckey,
-        'Cartesia-Version':'2026-08-14',
-        'Content-Type':'application/json'
-      },
-
-      body:JSON.stringify({
-        model_id:cfg.cmodel,
-
-        transcript:text,
-
-        voice:{
-          mode:'id',
-          id:cfg.cvoice
-        },
-
-        language:'en',
-
-        output_format:{
-          container:'mp3',
-          sample_rate:44100,
-          bit_rate:128000
-        }
-      })
-    }
-  );
-
-  if (!res.ok) {
-    let message = 'Cartesia error ' + res.status;
-
-    try {
-      const data = await res.json();
-      message = data.message || data.error || message;
-    } catch {}
-
-    throw new Error(message);
-  }
-
-  const blob = await res.blob();
-
-  if (run !== speechRun) return;
-
-  await playAudioBlob(blob, run);
+async function speakOpenAI(text) {
+  const res = await fetch('https://api.openai.com/v1/audio/speech', {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + extra.okey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'gpt-4o-mini-tts', voice: extra.ovoice, input: text })
+  });
+  if (!res.ok) throw new Error('OpenAI voice error ' + res.status);
+  const url = URL.createObjectURL(await res.blob());
+  await new Promise(done => {
+    player.onended = done;
+    player.onerror = done;
+    player.src = url;
+    player.defaultPlaybackRate = player.playbackRate = +extra.rate;
+    player.play().catch(done);
+  });
+  URL.revokeObjectURL(url);
 }
-
-
-// ========================================
-// MAIN SPEAK FUNCTION
-// ========================================
 
 async function speak(text) {
-  const run = ++speechRun;
-
   setState('speaking');
-
-  try {
-    if (cfg.provider === 'elevenlabs') {
-      if (!cfg.xkey || !cfg.xvoice) {
-        throw new Error('Missing ElevenLabs API key or Voice ID.');
-      }
-
-      await speakEleven(text, run);
-    }
-
-    else if (cfg.provider === 'cartesia') {
-      if (!cfg.ckey || !cfg.cvoice) {
-        throw new Error('Missing Cartesia API key or Voice ID.');
-      }
-
-      await speakCartesia(text, run);
-    }
-
-    else {
-      await speakLocal(text, run);
-    }
-
-  } catch (error) {
-    if (run !== speechRun) return;
-
-    addMsg('model', 'Voice error: ' + error.message);
-
-    // Fall back to the iPhone voice.
-    try {
-      await speakLocal(text, run);
-    } catch (fallbackError) {
-      addMsg('model', 'iPhone voice error: ' + fallbackError.message);
-    }
+  if (extra.provider === 'openai' && extra.okey) {
+    try { await speakOpenAI(text); return; }
+    catch (e) { addMsg('model', 'Voice fallback: ' + e.message); }
   }
+  if (extra.provider === 'auto' && cfg.xkey && cfg.xvoice) {
+    try { await speakEleven(text); return; }
+    catch (e) { addMsg('model', 'Voice fallback: ' + e.message); }
+  }
+  await speakLocal(text);
 }
 
-
-// ========================================
-// GEMINI AI
-// ========================================
-
-function context() {
-  const now = new Date();
-
-  return '\nCurrent date and time: ' + now.toString() +
-
-    '. Time zone: ' +
-    Intl.DateTimeFormat().resolvedOptions().timeZone +
-
-    '.\nThings the user asked you to remember: ' +
-    (memory.join('; ') || 'none') +
-
-    '.\nIf asked to send a text, end your reply with [[SMS|phone number or empty|message]].' +
-
-    ' If asked to add a calendar event, end with [[CAL|title|YYYYMMDDTHHMMSS start|YYYYMMDDTHHMMSS end]].' +
-
-    ' Say the draft is ready to tap. Never claim it was sent or saved.';
-}
-
+// ---------- Gemini ----------
 async function askGemini(userText) {
-  if (!cfg.key) {
-    throw new Error('No Gemini API key. Open Settings.');
-  }
-
-  history.push({
-    role:'user',
-    parts:[{text:userText}]
-  });
-
+  if (!cfg.key) throw new Error('No API key. Open Settings and paste your Gemini key.');
+  history.push({ role: 'user', parts: [{ text: userText }] });
   history = history.slice(-41);
-
-  const url =
-    'https://generativelanguage.googleapis.com/v1beta/models/' +
-    cfg.model +
-    ':generateContent';
-
-  const contents = photoData
-    ? history.slice(0,-1).concat({
-        role:'user',
-        parts:[
-          {text:userText},
-          {
-            inline_data:{
-              mime_type:'image/jpeg',
-              data:photoData
-            }
-          }
-        ]
-      })
-    : history;
-
-  const res = await fetch(url,{
-    method:'POST',
-
-    headers:{
-      'Content-Type':'application/json',
-      'x-goog-api-key':cfg.key
-    },
-
-    body:JSON.stringify({
-      systemInstruction:{
-        parts:[{
-          text:cfg.persona + context()
-        }]
-      },
-
-      contents:contents
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + cfg.model + ':generateContent';
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: cfg.persona + context() }] },
+      contents: photoData ? history.slice(0, -1).concat({ role: 'user', parts: [{ text: userText }, { inline_data: { mime_type: 'image/jpeg', data: photoData } }] }) : history
     })
   });
-
   const data = await res.json();
-
   if (!res.ok) {
     history.pop();
-
-    throw new Error(
-      data.error?.message || 'Gemini error ' + res.status
-    );
+    throw new Error((data.error && data.error.message) || ('Error ' + res.status));
   }
-
-  const reply =
-    data.candidates?.[0]?.content?.parts
-      ?.map(p => p.text || '')
-      .join('') ||
-    "I'm sorry, I got nothing back.";
-
-  history.push({
-    role:'model',
-    parts:[{text:reply}]
-  });
-
-  saveHistory();
-
+  const reply = (data.candidates && data.candidates[0] && data.candidates[0].content &&
+    data.candidates[0].content.parts.map(p => p.text || '').join('')) || "I'm sorry, I got nothing back.";
+  history.push({ role: 'model', parts: [{ text: reply }] });
+  localStorage.setItem('j_history', JSON.stringify(history));
   return reply;
 }
 
+async function handle(text) {
+  text = text.trim();
+  if (!text) { setState('idle'); return; }
+  addMsg('user', text);
+  setState('thinking');
+  try {
+    const reply = await askGemini(text);
+    const spoken = showActions(reply);
+    await speak(spoken);
+  } catch (e) {
+    addMsg('model', 'Error: ' + e.message);
+  }
+  photoData = null;
+  setState('idle');
+  again();
+}
 
-// ========================================
-// ACTION LINKS
-// ========================================
+// ---------- Extras ----------
+let handsFree = false;
+let photoData = null;
+let memory = JSON.parse(localStorage.getItem('j_mem') || '[]');
 
-function addLink(label,url) {
+function again() {
+  if (handsFree) setTimeout(() => { if (handsFree && state === 'idle') startListening(); }, 500);
+}
+
+function context() {
+  const now = new Date();
+  return '\nCurrent date and time: ' + now.toString() +
+    '. Time zone (region): ' + Intl.DateTimeFormat().resolvedOptions().timeZone +
+    '.\nThings the user asked you to remember: ' + (memory.join('; ') || 'none') +
+    '.\nIf asked to send a text, end your reply with [[SMS|phone number or empty|message]].' +
+    ' If asked to add a calendar event, end with [[CAL|title|YYYYMMDDTHHMMSS start|YYYYMMDDTHHMMSS end]].' +
+    ' Say the draft is ready to tap. Never claim it was sent or saved.' +
+    ' Always address the user as ' + extra.name + '.' +
+    ' If asked to see pictures of something, end with [[PICS|search words]].' +
+    ' If asked to show how to do something, give one step at a time.';
+}
+
+function addLink(label, url) {
   const a = document.createElement('a');
-
   a.className = 'msg ai';
   a.style.cssText = 'display:block;color:#34e7ff';
   a.textContent = label;
   a.href = url;
   a.target = '_blank';
-  a.rel = 'noopener noreferrer';
-
   $('log').appendChild(a);
   $('log').scrollTop = $('log').scrollHeight;
 }
 
 function showActions(reply) {
   const tags = [];
-
-  const clean = reply.replace(
-    /\[\[(SMS|CAL)\|([^\]]*)\]\]/g,
-    (match,type,body) => {
-      tags.push([type,body.split('|')]);
-      return '';
-    }
-  ).trim();
-
-  addMsg('model',clean);
-
-  tags.forEach(([type,p]) => {
-    if (type === 'SMS') {
-      addLink(
-        'Tap to open text message',
-        'sms:' +
-        p[0].replace(/[^0-9+]/g,'') +
-        '&body=' +
-        encodeURIComponent(p.slice(1).join('|'))
-      );
-    }
-
-    else if (type === 'CAL') {
-      addLink(
-        'Tap to add to Google Calendar: ' + p[0],
-
-        'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' +
-        encodeURIComponent(p[0]) +
-        '&dates=' + p[1] + '/' + p[2]
-      );
-    }
+  const clean = reply.replace(/\[\[(SMS|CAL|PICS)\|([^\]]*)\]\]/g, (m, type, body) => { tags.push([type, body.split('|')]); return ''; }).trim();
+  addMsg('model', clean);
+  tags.forEach(([type, p]) => {
+    if (type === 'PICS') showPics(p[0]);
+    else if (type === 'SMS') addLink('Tap to open text message', 'sms:' + p[0].replace(/[^0-9+]/g, '') + '&body=' + encodeURIComponent(p.slice(1).join('|')));
+    else addLink('Tap to add to Google Calendar: ' + p[0], 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(p[0]) + '&dates=' + p[1] + '/' + p[2]);
   });
-
   return clean;
 }
 
-
-// ========================================
-// HANDLE USER MESSAGE
-// ========================================
-
-async function handle(text) {
-  text = text.trim();
-
-  if (!text) {
-    setState('idle');
-    return;
-  }
-
-  addMsg('user',text);
-
-  setState('thinking');
-
-  try {
-    const reply = await askGemini(text);
-
-    const spoken = showActions(reply);
-
-    if (spoken) {
-      await speak(spoken);
-    }
-
-  } catch (error) {
-    addMsg('model','Error: ' + error.message);
-  }
-
-  photoData = null;
-
-  setState('idle');
-
-  again();
-}
-
-
-// ========================================
-// HANDS FREE
-// ========================================
-
-function again() {
-  if (handsFree) {
-    setTimeout(() => {
-      if (handsFree && state === 'idle') {
-        startListening();
-      }
-    },500);
-  }
-}
-
-
-// ========================================
-// LISTENING
-// ========================================
-
-function startListening() {
-  const SR =
-    window.SpeechRecognition ||
-    window.webkitSpeechRecognition;
-
-  if (!SR) {
-    addMsg('model','Speech recognition is unavailable. Type instead.');
-    handsFree = false;
-    return;
-  }
-
-  if (state !== 'idle') return;
-
-  recog = new SR();
-
-  recog.lang = 'en-US';
-  recog.interimResults = false;
-  recog.maxAlternatives = 1;
-
-  let got = '';
-
-  recog.onresult = e => {
-    got = e.results[0][0].transcript;
-
-    if (/stop listening/i.test(got)) {
-      handsFree = false;
-      got = '';
-    }
-
-    const r = got.match(/^remember (that )?(.+)/i);
-
-    if (r) {
-      memory.push(r[2]);
-      memory = memory.slice(-100);
-
-      localStorage.setItem('j_mem',JSON.stringify(memory));
-    }
-  };
-
-  recog.onerror = e => {
-    if (e.error === 'not-allowed') {
-      addMsg(
-        'model',
-        'Microphone permission is blocked. Check your browser settings.'
-      );
-
-      handsFree = false;
-    }
-
-    if (state === 'listening') {
-      setState('idle');
-      again();
-    }
-  };
-
-  recog.onend = () => {
-    if (state === 'listening') {
-      if (got) {
-        handle(got);
-      } else {
-        setState('idle');
-        again();
-      }
-    }
-  };
-
-  setState('listening');
-
-  try {
-    recog.start();
-  } catch (error) {
-    setState('idle');
-    addMsg('model','Microphone error: ' + error.message);
-  }
-}
-
-
-// ========================================
-// TALK BUTTON
-// ========================================
-
-$('orb').onclick = () => {
-  unlockAudio();
-
-  if (state === 'speaking') {
-    handsFree = false;
-    stopSpeaking();
-    setState('idle');
-    return;
-  }
-
-  if (state === 'listening') {
-    handsFree = false;
-
-    if (recog) recog.stop();
-
-    return;
-  }
-
-  if (state === 'idle') {
-    handsFree = true;
-    startListening();
-  }
-};
-
-
-// ========================================
-// TEXT INPUT
-// ========================================
-
-$('typed').onsubmit = e => {
-  e.preventDefault();
-
-  unlockAudio();
-
-  const t = $('txt').value;
-
-  $('txt').value = '';
-
-  if (state === 'listening') {
-    handsFree = false;
-
-    setState('idle');
-
-    if (recog) recog.abort();
-  }
-
-  if (state === 'speaking') {
-    stopSpeaking();
-    setState('idle');
-  }
-
-  if (state === 'idle') {
-    handle(t);
-  }
-};
-
-
-// ========================================
-// CAMERA
-// ========================================
-
 $('photo').onchange = e => {
   const file = e.target.files[0];
-
   e.target.value = '';
-
   if (!file) return;
-
   unlockAudio();
-
   const img = new Image();
-
   img.onload = () => {
-    const s = Math.min(
-      1,
-      1024 / Math.max(img.width,img.height)
-    );
-
+    const s = Math.min(1, 1024 / Math.max(img.width, img.height));
     const c = document.createElement('canvas');
-
     c.width = img.width * s;
     c.height = img.height * s;
-
-    c.getContext('2d').drawImage(
-      img,
-      0,
-      0,
-      c.width,
-      c.height
-    );
-
-    photoData = c.toDataURL('image/jpeg',0.8).split(',')[1];
-
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    photoData = c.toDataURL('image/jpeg', 0.8).split(',')[1];
     URL.revokeObjectURL(img.src);
-
-    handle(
-      $('txt').value ||
-      'What is in this photo? Help me with it.'
-    );
-
+    handle($('txt').value || 'What is in this photo? Help me with it.');
     $('txt').value = '';
   };
-
-  img.onerror = () => {
-    addMsg('model','Could not load that photo.');
-    URL.revokeObjectURL(img.src);
-  };
-
   img.src = URL.createObjectURL(file);
 };
 
+const extra = Object.assign({ name: 'boss or sir', provider: 'auto', okey: '', ovoice: 'fable', rate: 1, pitch: 1 }, JSON.parse(localStorage.getItem('j_x') || '{}'));
+const xKeys = ['name','provider','okey','ovoice','rate','pitch'];
+$('gear').addEventListener('click', () => xKeys.forEach(k => $('x_' + k).value = extra[k]));
+$('save').addEventListener('click', () => {
+  xKeys.forEach(k => extra[k] = $('x_' + k).value.trim());
+  localStorage.setItem('j_x', JSON.stringify(extra));
+});
 
-// ========================================
-// KEEP SCREEN AWAKE
-// ========================================
+// One tap on empty space starts hands-free.
+document.addEventListener('click', e => {
+  if (e.target.closest('button,input,label,select,textarea,a,#settings,#editor') || state !== 'idle') return;
+  unlockAudio();
+  handsFree = true;
+  startListening();
+});
 
-let wakeLock = null;
-
-async function stayAwake() {
-  if (!('wakeLock' in navigator)) return;
-
-  if (document.visibilityState !== 'visible') return;
-
+async function showPics(q) {
   try {
-    wakeLock = await navigator.wakeLock.request('screen');
-  } catch {}
+    const res = await fetch('https://api.openverse.org/v1/images/?page_size=4&q=' + encodeURIComponent(q));
+    const data = await res.json();
+    data.results.forEach(r => {
+      addLink('', r.foreign_landing_url);
+      const img = new Image();
+      img.src = r.thumbnail;
+      img.style.maxWidth = '100%';
+      $('log').lastChild.appendChild(img);
+    });
+  } catch (e) {}
+  addLink('More pictures on the web', 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q));
 }
 
-document.addEventListener('visibilitychange',stayAwake);
+// ---------- Quick photo editor ----------
+$('editpick').onchange = e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  const img = new Image();
+  img.onload = () => {
+    const box = document.createElement('div');
+    box.id = 'editor';
+    box.style.cssText = 'position:fixed;inset:0;z-index:6;background:#00050d;padding:60px 16px;overflow:auto';
+    const c = document.createElement('canvas');
+    const s = Math.min(1, 1600 / Math.max(img.width, img.height));
+    c.width = img.width * s;
+    c.height = img.height * s;
+    c.style.cssText = 'max-width:100%;max-height:50vh;display:block;margin:auto';
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0, c.width, c.height);
+    const original = g.getImageData(0, 0, c.width, c.height);
+    box.appendChild(c);
+    const sliders = ['Brightness','Contrast','Color'].map(name => {
+      const label = document.createElement('p');
+      label.textContent = name;
+      const r = document.createElement('input');
+      r.type = 'range'; r.min = 0.5; r.max = 1.5; r.step = 0.05; r.value = 1;
+      r.style.width = '100%';
+      r.onchange = apply;
+      box.append(label, r);
+      return r;
+    });
+    function apply() {
+      const [b, k, sat] = sliders.map(r => +r.value);
+      const out = new ImageData(new Uint8ClampedArray(original.data), c.width, c.height);
+      const d = out.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const gray = 0.3 * d[i] + 0.59 * d[i+1] + 0.11 * d[i+2];
+        for (let j = 0; j < 3; j++) d[i+j] = ((gray + (d[i+j] - gray) * sat) * b - 128) * k + 128;
+      }
+      g.putImageData(out, 0, 0);
+    }
+    [['Save or share', () => c.toBlob(async blob => {
+      try { await navigator.share({ files: [new File([blob], 'jarvis.jpg', { type: 'image/jpeg' })] }); } catch (x) {}
+    }, 'image/jpeg', 0.92)], ['Close', () => box.remove()]].forEach(([text, fn]) => {
+      const btn = document.createElement('button');
+      btn.textContent = text;
+      btn.style.cssText = 'margin:14px 8px 0 0;min-height:44px;padding:0 16px';
+      btn.onclick = fn;
+      box.appendChild(btn);
+    });
+    document.body.appendChild(box);
+    URL.revokeObjectURL(img.src);
+  };
+  img.src = URL.createObjectURL(file);
+};
 
+// Keeps the screen awake while Jarvis is open.
+function stayAwake() {
+  if (navigator.wakeLock && document.visibilityState === 'visible') navigator.wakeLock.request('screen').catch(() => {});
+}
+document.addEventListener('visibilitychange', stayAwake);
 stayAwake();
 
+// ---------- Listening ----------
+function startListening() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { addMsg('model', 'Speech recognition is not available here. Type instead.'); return; }
+  recog = new SR();
+  recog.lang = 'en-US';
+  recog.interimResults = false;
+  recog.maxAlternatives = 1;
+  let got = '';
+  recog.onresult = e => {
+    got = e.results[0][0].transcript;
+    if (/stop listening/i.test(got)) { handsFree = false; got = ''; }
+    const r = got.match(/^remember (that )?(.+)/i);
+    if (r) { memory.push(r[2]); memory = memory.slice(-100); localStorage.setItem('j_mem', JSON.stringify(memory)); }
+  };
+  recog.onerror = e => {
+    if (e.error === 'not-allowed') addMsg('model', 'Microphone or Speech Recognition is blocked. Allow it in Settings, Privacy & Security.');
+    if (e.error === 'not-allowed') handsFree = false;
+    if (state !== 'listening') return;
+    setState('idle');
+    again();
+  };
+  recog.onend = () => { if (state === 'listening') handle(got); };
+  setState('listening');
+  recog.start();
+}
 
-// ========================================
-// SETTINGS OPEN
-// ========================================
+$('orb').onclick = () => {
+  unlockAudio();
+  if (state === 'speaking') { handsFree = false; stopSpeaking(); setState('idle'); return; }
+  if (state === 'listening') { handsFree = false; recog && recog.stop(); return; }
+  if (state === 'idle') { handsFree = true; startListening(); }
+};
 
+$('typed').onsubmit = e => {
+  e.preventDefault();
+  unlockAudio();
+  const t = $('txt').value;
+  $('txt').value = '';
+  if (state === 'listening') { handsFree = false; setState('idle'); recog.abort(); }
+  if (state === 'idle') handle(t);
+};
+
+// ---------- Settings ----------
 $('gear').onclick = () => {
   $('key').value = cfg.key;
   $('model').value = cfg.model;
-
-  $('provider').value = cfg.provider;
-
   $('xkey').value = cfg.xkey;
   $('xvoice').value = cfg.xvoice;
-
-  $('ckey').value = cfg.ckey;
-  $('cvoice').value = cfg.cvoice;
-  $('cmodel').value = cfg.cmodel;
-
   $('persona').value = cfg.persona;
-
   loadVoices();
-
-  updateProviderSettings();
-
   $('settings').classList.add('open');
 };
-
-
-// ========================================
-// SAVE SETTINGS
-// ========================================
-
+$('close').onclick = () => $('settings').classList.remove('open');
 $('save').onclick = () => {
   cfg.key = $('key').value.trim();
-
   cfg.model = $('model').value;
-
-  cfg.provider = $('provider').value;
-
+  cfg.voice = $('voice').value;
   cfg.xkey = $('xkey').value.trim();
   cfg.xvoice = $('xvoice').value.trim();
-
-  cfg.ckey = $('ckey').value.trim();
-  cfg.cvoice = $('cvoice').value.trim();
-  cfg.cmodel = $('cmodel').value;
-
-  cfg.voice = $('voice').value;
-
-  cfg.persona =
-    $('persona').value.trim() || DEFAULT_PERSONA;
-
-  localStorage.setItem('j_key',cfg.key);
-  localStorage.setItem('j_model',cfg.model);
-
-  localStorage.setItem('j_provider',cfg.provider);
-
-  localStorage.setItem('j_xkey',cfg.xkey);
-  localStorage.setItem('j_xvoice',cfg.xvoice);
-
-  localStorage.setItem('j_ckey',cfg.ckey);
-  localStorage.setItem('j_cvoice',cfg.cvoice);
-  localStorage.setItem('j_cmodel',cfg.cmodel);
-
-  localStorage.setItem('j_voice',cfg.voice);
-
-  localStorage.setItem('j_persona',cfg.persona);
-
-  $('settings').classList.remove('open');
-
-  addMsg('model','Settings saved.');
-};
-
-
-// ========================================
-// CLOSE SETTINGS
-// ========================================
-
-$('close').onclick = () => {
+  cfg.persona = $('persona').value.trim() || DEFAULT_PERSONA;
+  localStorage.setItem('j_key', cfg.key);
+  localStorage.setItem('j_model', cfg.model);
+  localStorage.setItem('j_voice', cfg.voice);
+  localStorage.setItem('j_xkey', cfg.xkey);
+  localStorage.setItem('j_xvoice', cfg.xvoice);
+  localStorage.setItem('j_persona', cfg.persona);
   $('settings').classList.remove('open');
 };
-
-
-// ========================================
-// CLEAR CHAT
-// ========================================
-
 $('clear').onclick = () => {
   history = [];
-
   localStorage.removeItem('j_history');
-
   $('log').innerHTML = '';
-
   $('settings').classList.remove('open');
 };
-
-
-// ========================================
-// INITIALIZE
-// ========================================
-
-updateProviderSettings();
-
-setState('idle');
-
 </script>
 </body>
 </html>
