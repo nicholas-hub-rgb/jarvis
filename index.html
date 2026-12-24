@@ -775,6 +775,7 @@ function startListening() {
     let heard = '', fin = false;
     for (let i = 0; i < e.results.length; i++) { heard += e.results[i][0].transcript; if (e.results[i].isFinal) fin = true; }
     got = heard;
+    $('status').textContent = 'Heard: ' + heard;
     clearTimeout(quiet);
     const current = recog;
     quiet = setTimeout(() => {
@@ -798,7 +799,10 @@ function startListening() {
     clearTimeout(quiet);
     if (state !== 'listening') return;
     if (got.trim().length < 2 && handsFree) { setState('idle'); again(); return; }
-    if (extra.wake === 'on' && Date.now() > followUntil && !/jarvis/i.test(got)) { setState('idle'); again(); return; }
+    if (extra.wake === 'on' && Date.now() > followUntil && !/jarvis/i.test(got)) {
+      if (got.trim()) addMsg('model', 'I heard "' + got + '" but not "Jarvis", so I ignored it.');
+      setState('idle'); again(); return;
+    }
     handle(got.replace(/^.*?jarvis[,.!? ]*/i, extra.wake === 'on' ? '' : '$&') || got);
   };
   setState('listening');
