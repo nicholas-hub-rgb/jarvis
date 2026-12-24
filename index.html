@@ -90,6 +90,16 @@
   @keyframes talk { 0%,100% { transform:scale(1); filter:brightness(1); }
     30% { transform:scale(1.14) rotate(6deg); filter:brightness(1.5); }
     60% { transform:scale(.97) rotate(-4deg); filter:brightness(1.1); } }
+  #hud { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 14px; font-size:10px;
+    letter-spacing:2px; text-transform:uppercase; color:#8fe9ff; border-top:1px solid #34e7ff66; border-bottom:1px solid #34e7ff22;
+    background:linear-gradient(90deg,#34e7ff1f,transparent 60%,#34e7ff14); }
+  #hud b { font-size:22px; font-weight:200; }
+  .msg { border:1px solid #34e7ff33; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
+    background:linear-gradient(#34e7ff,#34e7ff) top left/14px 2px no-repeat, linear-gradient(#34e7ff,#34e7ff) top left/2px 14px no-repeat,
+    linear-gradient(#34e7ff,#34e7ff) bottom right/14px 2px no-repeat, linear-gradient(#34e7ff,#34e7ff) bottom right/2px 14px no-repeat, #04223066; }
+  #grid::after { content:''; position:absolute; left:-50%; right:-50%; bottom:0; height:45%; transform:perspective(300px) rotateX(62deg);
+    transform-origin:bottom; background:repeating-linear-gradient(90deg,#34e7ff33 0 1px,transparent 1px 36px),
+    repeating-linear-gradient(0deg,#34e7ff33 0 1px,transparent 1px 36px); }
 </style>
 </head>
 <body>
@@ -136,6 +146,10 @@
   <div class="row"><button id="orbreset">USE DEFAULT ORB</button></div>
   <label>Google link (email and calendar)</label>
   <input id="x_gurl" type="password" placeholder="Script URL ending in ?key=yoursecret" autocomplete="off">
+  <label>Only answer when I say "Jarvis" (ignores other voices and TV)</label>
+  <select id="x_wake"><option value="on">On</option><option value="off">Off</option></select>
+  <label>Contacts (one per line, like Dad: 5551234567)</label>
+  <textarea id="x_contacts"></textarea>
   <label>Call me</label>
   <input id="x_name" placeholder="boss or sir">
   <label>Voice service</label>
@@ -186,7 +200,7 @@ function addMsg(role, text) {
   $('log').appendChild(d);
   $('log').scrollTop = $('log').scrollHeight;
 }
-history.forEach(m => addMsg(m.role, m.parts[0].text));
+history.forEach(m => addMsg(m.role, m.parts[0].text.replace(/\[\[[^\]]*\]\]/g, '')));
 
 // ---------- iPhone voices (fallback) ----------
 function loadVoices() {
@@ -304,6 +318,7 @@ async function askGemini(userText) {
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: cfg.persona + context() }] },
+      generationConfig: { maxOutputTokens: 1500, thinkingConfig: { thinkingLevel: cfg.model.includes('lite') ? 'minimal' : 'low' } },
       contents: photoData ? history.slice(0, -1).concat({ role: 'user', parts: [{ text: userText }, { inline_data: { mime_type: 'image/jpeg', data: photoData } }] }) : history
     })
   });
@@ -323,6 +338,9 @@ async function handle(text) {
   text = text.trim();
   if (!text) { setState('idle'); return; }
   addMsg('user', text);
+  // Texts skip the AI, so your words are never changed.
+  const sms = text.match(/^(?:please )?(?:send (?:a )?)?(?:text|message) (?:to )?(.+?),? (?:that |saying )(.+)$/i);
+  if (sms) { await speak(textDraft(sms[1], sms[2])); setState('idle'); again(); return; }
   setState('thinking');
   try {
     googleData = '';
@@ -359,6 +377,7 @@ function context() {
     ' If asked to add a calendar event, end with [[CAL|title|YYYYMMDDTHHMMSS start|YYYYMMDDTHHMMSS end]].' +
     ' Say the draft is ready to tap. Never claim it was sent or saved.' +
     ' Always address the user as ' + extra.name + '.' +
+    ' If asked for a recipe, say one short sentence, then end with [[RECIPE|title|ingredient; ingredient|step; step]] with amounts.' +
     ' If asked to see pictures of something, end with [[PICS|search words]].' +
     ' If asked to write or send an email, end with [[MAIL|recipient address|subject|body]]; ask for the address if you do not have it.' +
     ' If asked to delete an email from the data, end with [[TRASH|its id|its subject]].' +
@@ -378,10 +397,11 @@ function addLink(label, url) {
 
 function showActions(reply) {
   const tags = [];
-  const clean = reply.replace(/\[\[(SMS|CAL|PICS|MAIL|TRASH)\|([^\]]*)\]\]/g, (m, type, body) => { tags.push([type, body.split('|')]); return ''; }).trim();
+  const clean = reply.replace(/\[\[(SMS|CAL|PICS|MAIL|TRASH|RECIPE)\|([^\]]*)\]\]/g, (m, type, body) => { tags.push([type, body.split('|')]); return ''; }).trim();
   addMsg('model', clean);
   tags.forEach(([type, p]) => {
-    if (type === 'MAIL') confirmMail('SEND to ' + p[0] + '\nSubject: ' + p[1] + '\n\n' + p.slice(2).join('|'), { action: 'send', to: p[0], subject: p[1], body: p.slice(2).join('|') });
+    if (type === 'RECIPE') showRecipe(p);
+    else if (type === 'MAIL') confirmMail('SEND to ' + p[0] + '\nSubject: ' + p[1] + '\n\n' + p.slice(2).join('|'), { action: 'send', to: p[0], subject: p[1], body: p.slice(2).join('|') });
     else if (type === 'TRASH') confirmMail('TRASH: ' + p[1], { action: 'trash', id: p[0] });
     else if (type === 'PICS') showPics(p[0]);
     else if (type === 'SMS') addLink('Tap to open text message', 'sms:' + p[0].replace(/[^0-9+]/g, '') + '&body=' + encodeURIComponent(p.slice(1).join('|')));
@@ -411,8 +431,8 @@ $('photo').onchange = e => {
 };
 
 let googleData = '';
-const extra = Object.assign({ gurl: '', name: 'boss or sir', provider: 'auto', okey: '', ovoice: 'fable', rate: 1, pitch: 1 }, JSON.parse(localStorage.getItem('j_x') || '{}'));
-const xKeys = ['gurl','name','provider','okey','ovoice','rate','pitch'];
+const extra = Object.assign({ contacts: '', wake: 'on', gurl: '', name: 'boss or sir', provider: 'auto', okey: '', ovoice: 'fable', rate: 1, pitch: 1 }, JSON.parse(localStorage.getItem('j_x') || '{}'));
+const xKeys = ['contacts','wake','gurl','name','provider','okey','ovoice','rate','pitch'];
 $('gear').addEventListener('click', () => xKeys.forEach(k => $('x_' + k).value = extra[k]));
 $('save').addEventListener('click', () => {
   xKeys.forEach(k => extra[k] = $('x_' + k).value.trim());
@@ -426,6 +446,15 @@ document.addEventListener('click', e => {
   handsFree = true;
   startListening();
 });
+
+function textDraft(name, message) {
+  const wanted = name.trim().toLowerCase().replace(/^my /, '');
+  const line = (extra.contacts || '').split('\n').find(l => l.split(':')[0].trim().toLowerCase() === wanted);
+  const number = line ? (line.split(':')[1] || '').replace(/[^0-9+]/g, '') : '';
+  if (!number) return 'I have no number for ' + name + '. Please add it in Settings.';
+  addLink('Tap to open text to ' + name + ': ' + message, 'sms:' + number + '&body=' + encodeURIComponent(message));
+  return 'Your text to ' + name + ' is ready. Tap it, then press send.';
+}
 
 // Nothing is sent or trashed until this button is tapped.
 function confirmMail(label, payload) {
@@ -447,6 +476,38 @@ function confirmMail(label, payload) {
   $('log').appendChild(b);
   $('log').scrollTop = $('log').scrollHeight;
 }
+
+function showRecipe(p) {
+  const card = document.createElement('div');
+  card.className = 'msg ai';
+  const add = (tag, text, parent = card) => {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    parent.appendChild(el);
+    return el;
+  };
+  add('b', p[0]);
+  [['Ingredients', 'ul', p[1]], ['Steps', 'ol', p[2]]].forEach(([name, tag, items]) => {
+    add('div', name);
+    const list = add(tag, '');
+    (items || '').split(';').forEach(i => { if (i.trim()) add('li', i.trim(), list); });
+  });
+  $('log').appendChild(card);
+  card.scrollIntoView();
+  addLink('Find this recipe on Google', 'https://www.google.com/search?q=' + encodeURIComponent(p[0] + ' recipe'));
+}
+
+// ---------- Desk display: clock and date ----------
+const hud = document.createElement('div');
+hud.id = 'hud';
+$('log').before(hud);
+function tick() {
+  const now = new Date();
+  hud.innerHTML = '<b>' + now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '</b><span>' +
+    now.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }) + '</span><span>SYSTEMS ONLINE</span>';
+}
+tick();
+setInterval(tick, 10000);
 
 async function showPics(q) {
   try {
@@ -572,13 +633,18 @@ function startListening() {
   if (!SR) { addMsg('model', 'Speech recognition is not available here. Type instead.'); return; }
   recog = new SR();
   recog.lang = 'en-US';
-  recog.interimResults = false;
+  recog.interimResults = true;
   recog.maxAlternatives = 1;
-  let got = '';
+  let got = '', quiet = null;
   recog.onresult = e => {
-    got = e.results[0][0].transcript;
+    let heard = '', fin = false;
+    for (let i = 0; i < e.results.length; i++) { heard += e.results[i][0].transcript; if (e.results[i].isFinal) fin = true; }
+    got = heard;
+    clearTimeout(quiet);
+    quiet = setTimeout(() => { try { recog.stop(); } catch (x) {} }, 600);
+    if (!fin) return;
     if (/stop listening/i.test(got)) { handsFree = false; got = ''; }
-    const r = got.match(/^remember (that )?(.+)/i);
+    const r = got.match(/^(?:.*?jarvis[,.!? ]*)?remember (that )?(.+)/i);
     if (r) { memory.push(r[2]); memory = memory.slice(-100); localStorage.setItem('j_mem', JSON.stringify(memory)); }
   };
   recog.onerror = e => {
@@ -588,7 +654,13 @@ function startListening() {
     setState('idle');
     again();
   };
-  recog.onend = () => { if (state === 'listening') handle(got); };
+  recog.onend = () => {
+    clearTimeout(quiet);
+    if (state !== 'listening') return;
+    if (got.trim().length < 2 && handsFree) { setState('idle'); again(); return; }
+    if (extra.wake === 'on' && !/jarvis/i.test(got)) { setState('idle'); again(); return; }
+    handle(got.replace(/^.*?jarvis[,.!? ]*/i, extra.wake === 'on' ? '' : '$&') || got);
+  };
   setState('listening');
   recog.start();
 }
