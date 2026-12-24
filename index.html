@@ -82,6 +82,14 @@
   body.custom .ring { display:none; }
   body.custom #orb { width:190px; height:190px; clip-path:none !important; border-radius:50%; color:transparent;
     background:var(--pic) center/cover !important; }
+  #reactor { touch-action:none; transition:transform .35s; }
+  body.custom #orb { animation:spin 30s linear infinite; }
+  body.custom #reactor.listening #orb { animation:pulse 1s infinite; }
+  body.custom #reactor.thinking #orb { animation:spin 2s linear infinite; }
+  body.custom #reactor.speaking #orb { animation:talk .6s ease-in-out infinite; }
+  @keyframes talk { 0%,100% { transform:scale(1); filter:brightness(1); }
+    30% { transform:scale(1.14) rotate(6deg); filter:brightness(1.5); }
+    60% { transform:scale(.97) rotate(-4deg); filter:brightness(1.1); } }
 </style>
 </head>
 <body>
@@ -511,9 +519,14 @@ $('editpick').onchange = e => {
 
 // ---------- Custom orb picture ----------
 function showOrb() {
-  const pic = localStorage.getItem('j_orb');
-  document.body.classList.toggle('custom', !!pic);
-  if (pic) $('orb').style.setProperty('--pic', 'url(' + pic + ')');
+  const pic = localStorage.getItem('j_orb') || 'orb.png';
+  const test = new Image();
+  test.onload = () => {
+    document.body.classList.add('custom');
+    $('orb').style.setProperty('--pic', 'url("' + pic + '")');
+  };
+  test.onerror = () => document.body.classList.remove('custom');
+  test.src = pic;
 }
 showOrb();
 $('orbreset').onclick = () => { localStorage.removeItem('j_orb'); showOrb(); };
@@ -532,6 +545,19 @@ $('orbpick').onchange = e => {
   };
   img.src = URL.createObjectURL(file);
 };
+
+// ---------- Drag the orb around ----------
+let grab = null, dragged = false;
+$('reactor').addEventListener('pointerdown', e => { grab = [e.clientX, e.clientY]; dragged = false; });
+window.addEventListener('pointermove', e => {
+  if (!grab) return;
+  const x = e.clientX - grab[0], y = e.clientY - grab[1];
+  if (Math.hypot(x, y) > 10) dragged = true;
+  if (dragged) $('reactor').style.transform = 'translate(' + x + 'px,' + y + 'px) rotate(' + x / 6 + 'deg)';
+});
+['pointerup','pointercancel'].forEach(n => window.addEventListener(n, () => { grab = null; $('reactor').style.transform = ''; }));
+// A drag should not count as a tap.
+$('reactor').addEventListener('click', e => { if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; } }, true);
 
 // Keeps the screen awake while Jarvis is open.
 function stayAwake() {
