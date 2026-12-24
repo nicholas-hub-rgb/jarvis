@@ -352,6 +352,8 @@ function context() {
     ' Say the draft is ready to tap. Never claim it was sent or saved.' +
     ' Always address the user as ' + extra.name + '.' +
     ' If asked to see pictures of something, end with [[PICS|search words]].' +
+    ' If asked to write or send an email, end with [[MAIL|recipient address|subject|body]]; ask for the address if you do not have it.' +
+    ' If asked to delete an email from the data, end with [[TRASH|its id|its subject]].' +
     ' If asked to show how to do something, give one step at a time.' + googleData;
 }
 
@@ -368,10 +370,12 @@ function addLink(label, url) {
 
 function showActions(reply) {
   const tags = [];
-  const clean = reply.replace(/\[\[(SMS|CAL|PICS)\|([^\]]*)\]\]/g, (m, type, body) => { tags.push([type, body.split('|')]); return ''; }).trim();
+  const clean = reply.replace(/\[\[(SMS|CAL|PICS|MAIL|TRASH)\|([^\]]*)\]\]/g, (m, type, body) => { tags.push([type, body.split('|')]); return ''; }).trim();
   addMsg('model', clean);
   tags.forEach(([type, p]) => {
-    if (type === 'PICS') showPics(p[0]);
+    if (type === 'MAIL') confirmMail('SEND to ' + p[0] + '\nSubject: ' + p[1] + '\n\n' + p.slice(2).join('|'), { action: 'send', to: p[0], subject: p[1], body: p.slice(2).join('|') });
+    else if (type === 'TRASH') confirmMail('TRASH: ' + p[1], { action: 'trash', id: p[0] });
+    else if (type === 'PICS') showPics(p[0]);
     else if (type === 'SMS') addLink('Tap to open text message', 'sms:' + p[0].replace(/[^0-9+]/g, '') + '&body=' + encodeURIComponent(p.slice(1).join('|')));
     else addLink('Tap to add to Google Calendar: ' + p[0], 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(p[0]) + '&dates=' + p[1] + '/' + p[2]);
   });
@@ -414,6 +418,27 @@ document.addEventListener('click', e => {
   handsFree = true;
   startListening();
 });
+
+// Nothing is sent or trashed until this button is tapped.
+function confirmMail(label, payload) {
+  const b = document.createElement('button');
+  b.className = 'msg ai';
+  b.style.cssText = 'display:block;width:90%;text-align:left;color:#ffb347;white-space:pre-wrap';
+  b.textContent = 'TAP TO ' + label;
+  b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const url = new URL(extra.gurl);
+      const res = await fetch(url, { method: 'POST', body: JSON.stringify(Object.assign({ key: url.searchParams.get('key') }, payload)) });
+      const data = await res.json();
+      b.textContent = data.ok ? 'Done.' : 'Failed: ' + data.error;
+    } catch (x) {
+      b.textContent = 'Could not confirm. Check Gmail before trying again.';
+    }
+  };
+  $('log').appendChild(b);
+  $('log').scrollTop = $('log').scrollHeight;
+}
 
 async function showPics(q) {
   try {
