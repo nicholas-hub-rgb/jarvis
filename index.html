@@ -100,6 +100,15 @@
   #grid::after { content:''; position:absolute; left:-50%; right:-50%; bottom:0; height:45%; transform:perspective(300px) rotateX(62deg);
     transform-origin:bottom; background:repeating-linear-gradient(90deg,#34e7ff33 0 1px,transparent 1px 36px),
     repeating-linear-gradient(0deg,#34e7ff33 0 1px,transparent 1px 36px); }
+  .win { position:fixed; width:230px; border:1px solid #34e7ff88; background:#03202bcc; box-shadow:0 0 24px #34e7ff55; }
+  .win > div { display:flex; justify-content:space-between; align-items:center; padding:4px 4px 4px 10px; font-size:11px;
+    letter-spacing:3px; color:#34e7ff; background:#34e7ff22; touch-action:none; user-select:none; -webkit-user-select:none; cursor:move; }
+  .win button { background:none; border:0; color:#34e7ff; min-width:40px; min-height:36px; }
+  .win a { display:block; padding:10px; color:#bff4ff; border-top:1px solid #34e7ff33; font-size:14px; }
+  .win video { display:block; width:100%; transform:scaleX(-1); }
+  #finger { position:fixed; z-index:999; width:22px; height:22px; margin:-11px; border:2px solid #34e7ff; border-radius:50%; pointer-events:none; }
+  #finger.on { background:#ffb347; border-color:#ffb347; }
+  @media (min-width:700px) { #app { max-width:720px; margin:0 auto; } .win { width:300px; } }
 </style>
 </head>
 <body>
@@ -313,7 +322,7 @@ async function askGemini(userText) {
   history.push({ role: 'user', parts: [{ text: userText }] });
   history = history.slice(-41);
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + cfg.model + ':generateContent';
-  const res = await fetch(url, {
+  const res = await searchFetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
     body: JSON.stringify({
@@ -329,6 +338,7 @@ async function askGemini(userText) {
   }
   const reply = (data.candidates && data.candidates[0] && data.candidates[0].content &&
     data.candidates[0].content.parts.map(p => p.text || '').join('')) || "I'm sorry, I got nothing back.";
+  showSources(data, userText);
   history.push({ role: 'model', parts: [{ text: reply }] });
   localStorage.setItem('j_history', JSON.stringify(history));
   return reply;
@@ -338,6 +348,12 @@ async function handle(text) {
   text = text.trim();
   if (!text) { setState('idle'); return; }
   addMsg('user', text);
+  if (/(close|stop|turn off).*camera/i.test(text)) { stopCam(); setState('idle'); again(); return; }
+  if (/(open|turn on|start).*camera|see me\b|look at me\b|hand control/i.test(text)) {
+    await speak(await startCam());
+    followUntil = Date.now() + 30000; setState('idle'); again(); return;
+  }
+  if (cam && /see|look|holding|wearing|this/i.test(text)) photoData = snap();
   // Texts skip the AI, so your words are never changed.
   const sms = text.match(/^(?:please )?(?:send (?:a )?)?(?:text|message) (?:to )?(.+?),? (?:that |saying )(.+)$/i);
   if (sms) { await speak(textDraft(sms[1], sms[2])); setState('idle'); again(); return; }
@@ -355,12 +371,14 @@ async function handle(text) {
     addMsg('model', 'Error: ' + e.message);
   }
   photoData = null;
+  followUntil = Date.now() + 30000;
   setState('idle');
   again();
 }
 
 // ---------- Extras ----------
 let handsFree = false;
+let followUntil = 0;
 let photoData = null;
 let memory = JSON.parse(localStorage.getItem('j_mem') || '[]');
 
@@ -441,7 +459,7 @@ $('save').addEventListener('click', () => {
 
 // One tap on empty space starts hands-free.
 document.addEventListener('click', e => {
-  if (e.target.closest('button,input,label,select,textarea,a,#settings,#editor') || state !== 'idle') return;
+  if (e.target.closest('button,input,label,select,textarea,a,#settings,#editor,.win') || state !== 'idle') return;
   unlockAudio();
   handsFree = true;
   startListening();
@@ -508,6 +526,123 @@ function tick() {
 }
 tick();
 setInterval(tick, 10000);
+
+// ---------- Google search with sources ----------
+async function searchFetch(url, opts) {
+  const body = JSON.parse(opts.body);
+  body.tools = [{ google_search: {} }];
+  const res = await fetch(url, Object.assign({}, opts, { body: JSON.stringify(body) }));
+  return res.ok ? res : fetch(url, opts);
+}
+
+// ---------- Floating windows ----------
+let topZ = 10;
+function makeWin(title) {
+  const w = document.createElement('div');
+  w.className = 'win';
+  const n = document.querySelectorAll('.win').length;
+  w.style.cssText = 'left:' + (20 + n * 18) + 'px;top:' + (110 + n * 30) + 'px;z-index:' + (topZ = Math.min(topZ + 1, 900));
+  const bar = document.createElement('div');
+  bar.textContent = title;
+  const x = document.createElement('button');
+  x.textContent = '✕';
+  x.onclick = () => { if (w.contains($('camview'))) stopCam(); w.remove(); };
+  bar.appendChild(x);
+  const body = document.createElement('section');
+  w.append(bar, body);
+  document.body.appendChild(w);
+  bar.onpointerdown = e => {
+    if (e.target === x) return;
+    const dx = e.clientX - w.offsetLeft, dy = e.clientY - w.offsetTop;
+    w.style.zIndex = ++topZ;
+    bar.setPointerCapture(e.pointerId);
+    bar.onpointermove = m => { w.style.left = m.clientX - dx + 'px'; w.style.top = m.clientY - dy + 'px'; };
+    bar.onpointerup = bar.onpointercancel = () => bar.onpointermove = null;
+  };
+  return body;
+}
+
+function showSources(data, query) {
+  const meta = data.candidates && data.candidates[0] && data.candidates[0].groundingMetadata;
+  const found = ((meta && meta.groundingChunks) || []).filter(c => c.web).slice(0, 4);
+  if (!found.length) return;
+  const body = makeWin('SOURCES');
+  found.map(c => [c.web.title, c.web.uri]).concat([['Search Google', 'https://www.google.com/search?q=' + encodeURIComponent(query)]]).forEach(([name, link]) => {
+    const a = document.createElement('a');
+    a.textContent = name;
+    a.href = link;
+    a.target = '_blank';
+    body.appendChild(a);
+  });
+}
+
+// ---------- Camera and touchless hand control ----------
+let cam = null;
+async function startCam() {
+  if (cam) return 'The camera is already on.';
+  try {
+    cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+  } catch (x) { return 'I could not open the camera. Please allow camera access.'; }
+  const v = document.createElement('video');
+  v.id = 'camview';
+  v.autoplay = v.muted = v.playsInline = true;
+  v.srcObject = cam;
+  makeWin('CAMERA').appendChild(v);
+  v.play().catch(() => {});
+  trackHands(v).catch(() => addMsg('model', 'Hand control could not load on this device.'));
+  return 'I can see you now. Pinch your fingers over a window to move it.';
+}
+
+function stopCam() {
+  if (!cam) return;
+  cam.getTracks().forEach(t => t.stop());
+  cam = null;
+  const v = $('camview');
+  if (v) v.closest('.win').remove();
+}
+
+function snap() {
+  const v = $('camview');
+  if (!v || !v.videoWidth) return null;
+  const c = document.createElement('canvas');
+  c.width = 640;
+  c.height = 640 * v.videoHeight / v.videoWidth;
+  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.8).split(',')[1];
+}
+
+async function trackHands(v) {
+  const base = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  const lib = await import(base + '/vision_bundle.mjs');
+  const files = await lib.FilesetResolver.forVisionTasks(base + '/wasm');
+  const hands = await lib.HandLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task' },
+    runningMode: 'VIDEO', numHands: 1
+  });
+  const dot = document.createElement('div');
+  dot.id = 'finger';
+  document.body.appendChild(dot);
+  let held = null, off = [0, 0];
+  (function loop() {
+    if (!cam || !v.isConnected) { dot.remove(); hands.close(); return; }
+    const lm = v.videoWidth && hands.detectForVideo(v, performance.now()).landmarks[0];
+    dot.style.display = lm ? 'block' : 'none';
+    if (lm) {
+      const x = (1 - lm[8].x) * innerWidth, y = lm[8].y * innerHeight;
+      const pinch = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) < 0.06;
+      dot.style.left = x + 'px';
+      dot.style.top = y + 'px';
+      dot.classList.toggle('on', pinch);
+      if (!pinch) held = null;
+      else if (!held) {
+        const hit = document.elementFromPoint(x, y);
+        held = hit && hit.closest('.win');
+        if (held) { off = [x - held.offsetLeft, y - held.offsetTop]; held.style.zIndex = ++topZ; }
+      } else { held.style.left = x - off[0] + 'px'; held.style.top = y - off[1] + 'px'; }
+    }
+    requestAnimationFrame(loop);
+  })();
+}
 
 async function showPics(q) {
   try {
@@ -641,7 +776,12 @@ function startListening() {
     for (let i = 0; i < e.results.length; i++) { heard += e.results[i][0].transcript; if (e.results[i].isFinal) fin = true; }
     got = heard;
     clearTimeout(quiet);
-    quiet = setTimeout(() => { try { recog.stop(); } catch (x) {} }, 600);
+    const current = recog;
+    quiet = setTimeout(() => {
+      try { current.stop(); } catch (x) {}
+      // iPhone sometimes never reports the end, so finish it ourselves.
+      quiet = setTimeout(() => { if (recog === current && state === 'listening') current.onend(); }, 1500);
+    }, 600);
     if (!fin) return;
     if (/stop listening/i.test(got)) { handsFree = false; got = ''; }
     const r = got.match(/^(?:.*?jarvis[,.!? ]*)?remember (that )?(.+)/i);
@@ -658,11 +798,19 @@ function startListening() {
     clearTimeout(quiet);
     if (state !== 'listening') return;
     if (got.trim().length < 2 && handsFree) { setState('idle'); again(); return; }
-    if (extra.wake === 'on' && !/jarvis/i.test(got)) { setState('idle'); again(); return; }
+    if (extra.wake === 'on' && Date.now() > followUntil && !/jarvis/i.test(got)) { setState('idle'); again(); return; }
     handle(got.replace(/^.*?jarvis[,.!? ]*/i, extra.wake === 'on' ? '' : '$&') || got);
   };
   setState('listening');
   recog.start();
+  // Restart if nothing is heard for 8 seconds.
+  const mine = recog;
+  quiet = setTimeout(() => {
+    if (recog !== mine || state !== 'listening') return;
+    setState('idle');
+    try { mine.abort(); } catch (x) {}
+    again();
+  }, 8000);
 }
 
 $('orb').onclick = () => {
