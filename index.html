@@ -159,6 +159,8 @@
   <select id="x_wake"><option value="on">On</option><option value="off">Off</option></select>
   <label>Contacts (one per line, like Dad: 5551234567)</label>
   <textarea id="x_contacts"></textarea>
+  <label>Listening system</label>
+  <select id="x_ear"><option value="jarvis">Jarvis recorder (recommended)</option><option value="phone">Phone's built-in</option></select>
   <label>Call me</label>
   <input id="x_name" placeholder="boss or sir">
   <label>Voice service</label>
@@ -195,6 +197,8 @@ let history = JSON.parse(localStorage.getItem('j_history') || '[]');
 let state = 'idle';
 let recog = null;
 let player = null;
+let actx = null;
+let searchOff = false;
 
 function setState(s, text) {
   state = s;
@@ -238,6 +242,8 @@ function unlockAudio() {
   const u = new SpeechSynthesisUtterance(' ');
   u.volume = 0;
   speechSynthesis.speak(u);
+  actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+  actx.resume();
   player = new Audio();
   player.src = 'data:audio/mpeg;base64,//uQxAAAAAAAAAAAAAAAAAAAAAAAWGluZwAAAA8AAAACAAACcQCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgID///////////////////////////////////////////8AAAAATGF2YzU4LjEzAAAAAAAAAAAAAAAAJAAAAAAAAAAAAnGgDgfIAAAAAAAAAAAAAAAAAAAA//sQxAADwAABpAAAACAAADSAAAAETEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV';
   player.play().catch(() => {});
@@ -366,8 +372,11 @@ async function handle(text) {
     }
     const reply = await askGemini(text);
     const spoken = showActions(reply);
-    await speak(spoken);
+    // Never stay stuck if the phone forgets to say it finished speaking.
+    const line = spoken || 'Here you go.';
+    await Promise.race([speak(line), new Promise(r => setTimeout(r, 8000 + line.length * 120))]);
   } catch (e) {
+    if (history.length && history[history.length - 1].role === 'user') history.pop();
     addMsg('model', 'Error: ' + e.message);
   }
   photoData = null;
@@ -449,8 +458,8 @@ $('photo').onchange = e => {
 };
 
 let googleData = '';
-const extra = Object.assign({ contacts: '', wake: 'on', gurl: '', name: 'boss or sir', provider: 'auto', okey: '', ovoice: 'fable', rate: 1, pitch: 1 }, JSON.parse(localStorage.getItem('j_x') || '{}'));
-const xKeys = ['contacts','wake','gurl','name','provider','okey','ovoice','rate','pitch'];
+const extra = Object.assign({ ear: 'jarvis', contacts: '', wake: 'off', gurl: '', name: 'boss or sir', provider: 'auto', okey: '', ovoice: 'fable', rate: 1, pitch: 1 }, JSON.parse(localStorage.getItem('j_x') || '{}'));
+const xKeys = ['ear','contacts','wake','gurl','name','provider','okey','ovoice','rate','pitch'];
 $('gear').addEventListener('click', () => xKeys.forEach(k => $('x_' + k).value = extra[k]));
 $('save').addEventListener('click', () => {
   xKeys.forEach(k => extra[k] = $('x_' + k).value.trim());
@@ -530,9 +539,14 @@ setInterval(tick, 10000);
 // ---------- Google search with sources ----------
 async function searchFetch(url, opts) {
   const body = JSON.parse(opts.body);
-  body.tools = [{ google_search: {} }];
-  const res = await fetch(url, Object.assign({}, opts, { body: JSON.stringify(body) }));
-  return res.ok ? res : fetch(url, opts);
+  const timed = extraOpts => Object.assign({}, opts, { signal: AbortSignal.timeout(25000) }, extraOpts);
+  if (!searchOff) {
+    body.tools = [{ google_search: {} }];
+    const res = await fetch(url, timed({ body: JSON.stringify(body) }));
+    if (res.ok) return res;
+    searchOff = true; // do not waste time on it again
+  }
+  return fetch(url, timed());
 }
 
 // ---------- Floating windows ----------
@@ -764,6 +778,127 @@ stayAwake();
 
 // ---------- Listening ----------
 function startListening() {
+  if (extra.ear === 'phone') phoneListening(); else ownListening();
+}
+
+// ---------- Own listening: record the mic, Gemini writes the words ----------
+let micStream = null, micNode = null, onSound = null;
+
+async function openMic() {
+  if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state !== 'running') actx.resume();
+  if (micStream && micStream.getAudioTracks()[0].readyState === 'live') return;
+  closeMic();
+  micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  micNode = actx.createScriptProcessor(4096, 1, 1);
+  micNode.onaudioprocess = e => { if (onSound) onSound(e.inputBuffer.getChannelData(0)); };
+  actx.createMediaStreamSource(micStream).connect(micNode);
+  micNode.connect(actx.destination);
+}
+
+function closeMic() {
+  onSound = null;
+  if (micNode) micNode.disconnect();
+  if (micStream) micStream.getTracks().forEach(t => t.stop());
+  micNode = micStream = null;
+}
+
+async function ownListening() {
+  setState('listening');
+  const session = {};
+  recog = session;
+  session.stop = () => { closeMic(); setState('idle'); };
+  session.abort = () => { onSound = null; };
+  try { await openMic(); }
+  catch (x) {
+    handsFree = false; setState('idle');
+    addMsg('model', 'I could not open the microphone. Please allow it and tap Talk again.');
+    return;
+  }
+  if (recog !== session || state !== 'listening') return;
+  let chunks = [], talking = false, quietFor = 0, length = 0, floor = 0.01, loudest = 0, total = 0;
+  const step = 4096 / actx.sampleRate;
+  onSound = data => {
+    if (recog !== session || state !== 'listening') return;
+    let sum = 0;
+    for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+    const level = Math.sqrt(sum / data.length);
+    loudest = Math.max(loudest, level);
+    total += step;
+    const loud = level > Math.max(0.015, floor * 3);
+    chunks.push(new Float32Array(data));
+    if (!talking) {
+      if (chunks.length > 5) chunks.shift();
+      if (loud) { talking = true; $('status').textContent = 'Hearing you'; }
+      else floor = floor * 0.9 + level * 0.1;
+      if (total > 8 && loudest < 0.0005) $('status').textContent = 'No sound from mic';
+      return;
+    }
+    length += step;
+    quietFor = loud ? 0 : quietFor + step;
+    if (quietFor > 0.8 || length > 15) { onSound = null; transcribe(chunks, actx.sampleRate, session); }
+  };
+}
+
+function toWav(chunks, rate) {
+  const all = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
+  let at = 0;
+  chunks.forEach(c => { all.set(c, at); at += c.length; });
+  const ratio = rate / 16000, n = Math.floor(all.length / ratio);
+  const view = new DataView(new ArrayBuffer(44 + n * 2));
+  const text = (pos, s) => [...s].forEach((c, i) => view.setUint8(pos + i, c.charCodeAt(0)));
+  text(0, 'RIFF'); view.setUint32(4, 36 + n * 2, true); text(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, 16000, true); view.setUint32(28, 32000, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true); text(36, 'data'); view.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, all[Math.floor(i * ratio)])) * 32767, true);
+  const bytes = new Uint8Array(view.buffer);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  return btoa(bin);
+}
+
+async function transcribe(chunks, rate, session) {
+  setState('thinking', 'Writing down your words');
+  let words = '';
+  try {
+    if (!cfg.key) throw new Error('Paste your Gemini key in Settings.');
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + cfg.model + ':generateContent', {
+      method: 'POST',
+      signal: AbortSignal.timeout(15000),
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ inline_data: { mime_type: 'audio/wav', data: toWav(chunks, rate) } },
+          { text: 'Write exactly the words spoken. Output only those words. If there is no clear speech, output NONE.' }] }],
+        generationConfig: { thinkingConfig: { thinkingLevel: cfg.model.includes('lite') ? 'minimal' : 'low' } }
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error((data.error && data.error.message) || ('Error ' + res.status));
+    words = ((data.candidates && data.candidates[0].content.parts) || []).map(p => p.text || '').join('').trim();
+  } catch (x) {
+    handsFree = false; setState('idle');
+    addMsg('model', 'Listening error: ' + x.message);
+    return;
+  }
+  if (recog !== session) return;
+  if (!words || /^none\W*$/i.test(words)) { setState('idle'); again(); return; }
+  if (/stop listening/i.test(words)) { handsFree = false; closeMic(); setState('idle'); return; }
+  const r = words.match(/^(?:.*?jarvis[,.!? ]*)?remember (that )?(.+)/i);
+  if (r) { memory.push(r[2]); memory = memory.slice(-100); localStorage.setItem('j_mem', JSON.stringify(memory)); }
+  if (extra.wake === 'on' && Date.now() > followUntil && !/jarvis/i.test(words)) {
+    addMsg('model', 'I heard "' + words + '" but not "Jarvis", so I ignored it.');
+    setState('idle'); again(); return;
+  }
+  handle(words.replace(/^(hey )?jarvis[,.!? ]*/i, '') || words);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { handsFree = false; closeMic(); if (state === 'listening') setState('idle'); }
+});
+
+// The phone's built-in recognition, kept as a backup choice.
+function phoneListening() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { addMsg('model', 'Speech recognition is not available here. Type instead.'); return; }
   recog = new SR();
